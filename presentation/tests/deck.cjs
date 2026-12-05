@@ -6,8 +6,8 @@ const { pathToFileURL } = require('node:url');
 
 
 const expectedParts = [
-  ['intro', 0, '소개', 3, 20 / 60],
-  ['closing', 10, '마무리', 1, 10 / 60],
+  ['intro', 0, '소개', 4, 20 / 60],
+  ['closing', 10, '질의응답', 1, 5 / 60],
   ['architecture', 20, '부록: 구조와 기본 기능', 5, 0],
   ['features', 30, '부록: 고유 기능', 6, 0],
   ['recent', 40, '부록: 최근 기능', 2, 0]
@@ -249,16 +249,26 @@ async function main() {
       }
       assert.equal(noteSeconds, part.minutes * 60, part.title + ' 노트 시간 합계');
     }
-    assert.deepEqual(allSlides.slice(0, 4).map(slide => /^약 (\d+)초\./.exec(slide.notes)?.[1]),
-      ['6', '8', '6', '10'], '본 발표의 장별 시간');
+    const mainSlides = allSlides.slice(0, 5);
+    assert.deepEqual(mainSlides.map(slide => slide.title),
+      ['음악 플레이리스트 서비스', '주제', '고유 기능', '데모', '질의응답'], '본 발표의 장 순서');
+    assert.deepEqual(mainSlides.map(slide => /^약 (\d+)초\./.exec(slide.notes)?.[1]),
+      ['3', '5', '6', '6', '5'], '본 발표의 장별 시간');
 
     await expectNumber(1, total);
     assert.deepEqual(await texts('#slide h1, #slide .slide-subtitle'), [
       '음악 플레이리스트 서비스',
-      '곡을 모아 듣고, 비슷한 취향의 공개 목록을 찾아봅니다.'
+      '[이름] · [학번]'
     ]);
+    const coverTitleSize = await run("getComputedStyle(document.querySelector('#slide h1')).fontSize");
     await key('ArrowRight', 'ArrowRight', 39);
     await expectNumber(2, total);
+    assert.deepEqual(await texts('#slide h2, #slide .slide-subtitle'), [
+      '주제', '곡을 모아 듣고, 비슷한 취향의 공개 목록을 찾아봅니다.'
+    ]);
+    await key('ArrowRight', 'ArrowRight', 39);
+    await expectNumber(3, total);
+    assert.deepEqual(await texts('#slide h2'), ['고유 기능']);
     assert.deepEqual(await texts('.feature-list p'), [
       '수록 순서 저장·자동 정렬',
       '같은 곡 중복 담기 차단',
@@ -268,27 +278,43 @@ async function main() {
     ]);
     const featureText = await slideText();
     await key(' ', 'Space', 32);
-    await expectNumber(3, total);
-    assert.deepEqual(await texts('#slide .slide-subtitle'), [
-      'Express가 요청을 받고, 불러올 때는 Python으로 YouTube 목록을 읽습니다.'
+    await expectNumber(4, total);
+    assert.deepEqual(await texts('#slide h1'), ['데모']);
+    assert.equal(allSlides[3].steps, 0, '데모에는 단계가 없어야 합니다.');
+    assert.deepEqual(await texts('#slide ol > li'), [
+      'YouTube 재생목록 불러오기',
+      '곡 담기와 중복 차단',
+      '순서 저장·자동 정렬',
+      '리뷰와 평균 별점',
+      '비슷한 취향의 공개 목록 추천'
     ]);
-    assert.deepEqual(await texts('.anim-node-label'), [
-      '브라우저 · fetch', 'Express · 컨트롤러·서비스', 'Prisma · PostgreSQL', 'Python · YouTube 목록 조회'
-    ]);
-    assert.deepEqual(await run(`(() => {
-      const nodes = [...document.querySelectorAll('.request-flow .anim-node')];
-      function nodeAt(x, y) {
-        return nodes.find(node => {
-          const box = node.querySelector('rect').getBBox();
-          return x >= box.x - 0.1 && x <= box.x + box.width + 0.1 &&
-            y >= box.y - 0.1 && y <= box.y + box.height + 0.1;
-        })?.getAttribute('data-node');
-      }
-      return [...document.querySelectorAll('.request-flow .anim-edge')].map(edge =>
-        [nodeAt(edge.x1.baseVal.value, edge.y1.baseVal.value), nodeAt(edge.x2.baseVal.value, edge.y2.baseVal.value)]);
-    })()`), [['browser', 'express'], ['express', 'database'], ['express', 'python']]);
+    const demo = await run(`(() => {
+      const slide = document.querySelector('#slide');
+      const heading = slide.querySelector('h1');
+      const list = slide.querySelector('ol');
+      const slideBox = slide.getBoundingClientRect();
+      const headingBox = heading.getBoundingClientRect();
+      const listBox = list.getBoundingClientRect();
+      const slideStyle = getComputedStyle(slide);
+      const headingStyle = getComputedStyle(heading);
+      const listStyle = getComputedStyle(list);
+      return {
+        titleAtTopLeft: Math.abs(headingBox.left - slideBox.left - parseFloat(slideStyle.paddingLeft)) <= 1 &&
+          Math.abs(headingBox.top - slideBox.top - parseFloat(slideStyle.paddingTop)) <= 1,
+        listBelowTitle: headingBox.left <= listBox.left && headingBox.bottom <= listBox.top,
+        alignments: [headingStyle.textAlign, listStyle.textAlign],
+        titleSize: headingStyle.fontSize,
+        listStyle: listStyle.listStyleType,
+        itemSizes: [...list.children].map(item => parseFloat(getComputedStyle(item).fontSize))
+      };
+    })()`);
+    assert(demo.titleAtTopLeft && demo.listBelowTitle, '데모 제목이 왼쪽 위에 있고 목록이 그 아래에 있어야 합니다.');
+    assert(demo.alignments.every(alignment => ['start', 'left'].includes(alignment)), '데모 제목과 목록은 왼쪽 정렬입니다.');
+    assert.equal(demo.titleSize, coverTitleSize);
+    assert.equal(demo.listStyle, 'decimal');
+    assert(demo.itemSizes.every(size => size >= 20), '데모 항목은 20px 이상입니다.');
     await key('ArrowLeft', 'ArrowLeft', 37);
-    await expectNumber(2, total);
+    await expectNumber(3, total);
     assert.equal(await slideText(), featureText);
 
     await key('o', 'KeyO', 79);
@@ -299,25 +325,23 @@ async function main() {
     await settleAnimations();
     assert.equal(await run("document.querySelector('dialog').open"), false);
     await key('o', 'KeyO', 79);
-    await run("document.querySelectorAll('#slide-list button')[2].click()");
-    await expectNumber(3, total);
+    await run("document.querySelectorAll('#slide-list button')[3].click()");
+    await expectNumber(4, total);
     await key('n', 'KeyN', 78);
     assert.equal(await run("document.querySelector('#notes').hidden"), false);
-    assert.equal(await run("document.querySelector('#notes').textContent"), allSlides[2].notes);
+    assert.equal(await run("document.querySelector('#notes').textContent"), allSlides[3].notes);
     await key('n', 'KeyN', 78);
     await key('t', 'KeyT', 84);
     assert.match(await run("document.querySelector('#timer').textContent"), /^전체 \d+:\d\d · 소개 \d+:\d\d \/ 00:20$/);
-    await jump(4);
-    assert.match(await run("document.querySelector('#timer').textContent"), /^전체 \d+:\d\d · 마무리 \d+:\d\d \/ 00:10$/);
-    assert.deepEqual(await texts('.closing-statements p'), [
-      '불러온 목록은 내 비공개 목록에 저장됩니다.',
-      '추천받은 공개 목록은 화면 순서대로 이어서 재생됩니다.'
-    ]);
-    await jump(16);
+    await jump(5);
+    assert.match(await run("document.querySelector('#timer').textContent"), /^전체 \d+:\d\d · 질의응답 \d+:\d\d \/ 00:05$/);
+    assert.deepEqual(await texts('#slide .slide-layout--cover h1'), ['질의응답']);
+    assert.equal(await slideText(), '질의응답');
+    await jump(17);
     assert.deepEqual(await texts('#slide .slide-subtitle'), ['재생목록 링크 → POST /api/playlists/import']);
     assert.deepEqual(await texts('.import-flow h3'), ['링크 검증', 'Python 조회', '같은 곡 판단', '200곡 묶음 저장']);
     assert.deepEqual(await texts('.response-grid :is(.status-ok, .status-error)'), ['201', '400', '502', '503']);
-    await jump(17);
+    await jump(18);
     assert.deepEqual(await texts('.matching-order tbody tr > :nth-child(2)'), [
       '영상 ID videoId', '제목·가수 키 songKey.ts', '같은 재생목록의 앞 곡', '일치하는 곡 없음'
     ]);
@@ -329,6 +353,8 @@ async function main() {
     await run("document.querySelector('#slide h1').click()");
     await expectNumber(2, total);
     await jump(3);
+    await expectNumber(3, total);
+    assert.equal(await run('location.hash'), '#slide-3');
     await load('Page.reload');
     await expectNumber(3, total);
     assert.equal(await run('location.hash'), '#slide-3');

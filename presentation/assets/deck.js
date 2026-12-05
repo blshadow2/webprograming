@@ -19,13 +19,14 @@
     const overview = byId('overview');
     const timer = byId('timer');
     const notes = byId('notes');
-    const startedAt = performance.now();
+    let startedAt = performance.now();
     const sectionTimes = new Map();
     let sectionStartedAt = startedAt;
     let activeSection;
     let index = -1;
     let step = 0;
     let digits = '';
+    let presenter;
 
     function resize() {
       stage.style.setProperty('--scale', Math.min(innerWidth / 1280, innerHeight / 720));
@@ -38,17 +39,98 @@
     }
 
     function updateTimer() {
-      if (!activeSection || timer.hidden) return;
+      if (!activeSection || (timer.hidden && !presenterOpen())) return;
       const now = performance.now();
       const elapsed = (sectionTimes.get(activeSection.id) ?? 0) + now - sectionStartedAt;
       const budget = activeSection.minutes > 0 ? ` / ${formatTime(activeSection.minutes * 60000)}` : '';
-      timer.textContent = `전체 ${formatTime(now - startedAt)} · ${activeSection.title} ${formatTime(elapsed)}${budget}`;
+      const text = `전체 ${formatTime(now - startedAt)} · ${activeSection.title} ${formatTime(elapsed)}${budget}`;
+      timer.textContent = text;
+      if (presenterOpen()) presenter.parts.timer.textContent = text;
+    }
+
+    function restartTimer() {
+      startedAt = sectionStartedAt = performance.now();
+      sectionTimes.clear();
+      updateTimer();
+    }
+
+    function presenterOpen() {
+      return Boolean(presenter && !presenter.window.closed);
+    }
+
+    // 창을 직접 채우므로 file://로 연 덱에서도 동작합니다. 다시 부르면 같은 창을 새로 채웁니다.
+    function openPresenter() {
+      const popup = window.open('', 'deck-presenter', 'width=960,height=720');
+      if (!popup) {
+        alert('발표자 창이 차단되었습니다. 주소창에서 팝업을 허용한 뒤 P를 다시 누르세요.');
+        return;
+      }
+      const doc = popup.document;
+      doc.open();
+      doc.write(`<!doctype html>
+        <html lang="ko">
+        <head><meta charset="utf-8"><title>발표자 창</title></head>
+        <body class="presenter">
+          <header>
+            <p id="position"></p>
+            <p id="timer"></p>
+            <h1 id="title"></h1>
+          </header>
+          <main id="script" aria-label="대본"></main>
+          <footer>
+            <p id="next"></p>
+            <button id="restart" type="button">타이머 다시 시작</button>
+            <button id="back" type="button">이전</button>
+            <button id="forward" type="button">다음</button>
+          </footer>
+        </body>
+        </html>`);
+      doc.close();
+      const style = doc.createElement('link');
+      style.rel = 'stylesheet';
+      style.href = document.querySelector('link[rel="stylesheet"]').href;
+      doc.head.append(style);
+      const parts = Object.fromEntries([...doc.querySelectorAll('[id]')].map(element => [element.id, element]));
+      parts.restart.addEventListener('click', restartTimer);
+      parts.back.addEventListener('click', () => move(-1));
+      parts.forward.addEventListener('click', () => move(1));
+      doc.addEventListener('keydown', handleKey);
+      presenter = { window: popup, parts };
+      notes.hidden = true;
+      timer.hidden = true;
+      updatePresenter();
+      updateTimer();
+      popup.focus();
+    }
+
+    // 노트의 "약 N초."는 위 줄로 빼고, 나머지는 ▶마다 한 줄로 나눠 지금 단계의 줄을 밝게 표시합니다.
+    function updatePresenter() {
+      if (!presenterOpen()) return;
+      const { parts } = presenter;
+      const slide = slides[index];
+      const [, duration, script] = /^(약 \d+초)\.\s*([\s\S]*)$/.exec(slide.notes ?? '') ??
+        [, '', slide.notes || '발표자 노트가 없습니다.'];
+      parts.position.textContent = [
+        slide.section.title, `${index + 1} / ${slides.length}`, `단계 ${step} / ${slide.steps ?? 0}`, duration
+      ].filter(Boolean).join(' · ');
+      parts.title.textContent = slide.title;
+      parts.next.textContent = slides[index + 1] ? `다음 장: ${slides[index + 1].title}` : '마지막 장';
+      const lines = script.split('▶').map((text, position) => {
+        const line = parts.script.ownerDocument.createElement('p');
+        line.textContent = `${position ? '▶ ' : ''}${text.trim()}`;
+        return line;
+      });
+      const current = lines[Math.min(step, lines.length - 1)];
+      current.setAttribute('aria-current', 'step');
+      parts.script.replaceChildren(...lines);
+      current.scrollIntoView({ block: 'center' });
     }
 
     function applyStep(nextStep) {
       Anim.cancelWithin(panel);
       step = nextStep;
       slides[index].onStep?.(panel, step);
+      updatePresenter();
     }
 
     function show(nextIndex, nextStep = 0) {
@@ -137,7 +219,7 @@
       move(1);
     });
 
-    document.addEventListener('keydown', event => {
+    function handleKey(event) {
       if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
       const key = event.key.toLowerCase();
       if (key === 'o') {
@@ -164,16 +246,22 @@
           if (!target) return;
           show(Number(target) - 1);
           break;
-        case 'n': notes.hidden = !notes.hidden; break;
+        case 'p': openPresenter(); break;
+        case 'n':
+          if (!presenterOpen()) notes.hidden = !notes.hidden;
+          break;
         case 't':
+          if (presenterOpen()) break;
           timer.hidden = !timer.hidden;
           updateTimer();
           break;
         default: return;
       }
       event.preventDefault();
-    });
+    }
 
+    document.addEventListener('keydown', handleKey);
+    addEventListener('pagehide', () => presenter?.window.close());
     addEventListener('resize', resize);
     addEventListener('hashchange', readHash);
     resize();

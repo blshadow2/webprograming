@@ -150,6 +150,40 @@ code, pre { font-family: var(--font-mono); }
 #overview li button { width: 100%; }
 #overview button[aria-current] { border-color: var(--default-accent); }
 
+.presenter {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh;
+  color: var(--body);
+  font-size: 18px;
+  line-height: 1.5;
+}
+.presenter p, .presenter h1 { margin: 0; }
+.presenter header, .presenter footer { padding: var(--space-base) var(--space-lg); }
+.presenter header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-xs) var(--space-lg);
+  border-bottom: 1px solid var(--hairline);
+}
+.presenter h1 { grid-column: 1 / -1; color: var(--ink); font-size: 28px; font-weight: 500; letter-spacing: -0.5px; line-height: 1.3; }
+.presenter #timer { position: static; padding: 0; border: 0; background: none; color: var(--ink); font-size: 18px; font-variant-numeric: tabular-nums; }
+.presenter main { overflow: auto; padding: var(--space-lg); font-size: 26px; line-height: 1.6; word-break: keep-all; }
+.presenter main p + p { margin-top: var(--space-base); }
+.presenter main p { color: var(--muted); }
+.presenter main p[aria-current] { color: var(--ink); }
+.presenter footer { display: flex; align-items: center; gap: var(--space-sm); border-top: 1px solid var(--hairline); }
+.presenter footer p { flex: 1; }
+.presenter button {
+  min-height: 40px;
+  padding: var(--space-xs) var(--space-base);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--rounded-md);
+  background: var(--surface-card);
+  color: var(--ink);
+  cursor: pointer;
+}
+
 .slide-layout {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);

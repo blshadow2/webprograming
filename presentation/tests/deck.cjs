@@ -378,6 +378,25 @@ async function main() {
     assert.match(await run("document.querySelector('#timer').textContent"), /^전체 \d+:\d\d · 질의응답 \d+:\d\d \/ 00:05$/);
     assert.deepEqual(await texts('#slide .slide-layout--cover h1'), ['질의응답']);
     assert.equal(await slideText(), '질의응답');
+
+    // 발표자 창: 같은 이름으로 window.open('')을 부르면 새로 만들지 않고 열린 창을 돌려줍니다.
+    await key('p', 'KeyP', 80);
+    const presenterText = selector => run(`window.open('', 'deck-presenter').document.querySelector(${JSON.stringify(selector)}).textContent`);
+    assert.equal(await presenterText('#title'), '질의응답');
+    assert.equal(await presenterText('#position'), `질의응답 · 5 / ${total} · 단계 0 / 0 · 약 5초`);
+    assert.deepEqual(await run(`[...window.open('', 'deck-presenter').document.querySelectorAll('#script p')]
+      .map(line => [line.textContent, line.hasAttribute('aria-current')])`), [['이상으로 시연을 마치겠습니다. 질문 받겠습니다.', true]]);
+    assert.equal(await presenterText('#next'), '다음 장: ' + allSlides[5].title);
+    assert.match(await presenterText('#timer'), /^전체 \d+:\d\d · 질의응답 \d+:\d\d \/ 00:05$/);
+    assert.deepEqual(await run("[document.querySelector('#notes').hidden, document.querySelector('#timer').hidden]"), [true, true]);
+    await key('n', 'KeyN', 78);
+    assert.equal(await run("document.querySelector('#notes').hidden"), true, '발표자 창이 열려 있으면 N은 무시합니다.');
+    await run("window.open('', 'deck-presenter').document.querySelector('#forward').click()");
+    await expectNumber(6, total);
+    assert.equal(await presenterText('#title'), allSlides[5].title);
+    assert.match(await presenterText('#position'), /^부록: 구조와 기본 기능 · 6 \/ \d+ · 단계 0 \/ \d+$/);
+    await run("window.open('', 'deck-presenter').close()");
+
     await jump(17);
     assert.deepEqual(await texts('#slide .slide-subtitle'), ['재생목록 링크 → POST /api/playlists/import']);
     assert.deepEqual(await texts('.import-flow h3'), ['링크 검증', 'Python 조회', '같은 곡 판단', '200곡 묶음 저장']);

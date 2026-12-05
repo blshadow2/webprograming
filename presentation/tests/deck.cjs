@@ -107,43 +107,30 @@ function slideLayoutProblems() {
   return problems;
 }
 
-function introListLayout() {
-  const slide = document.querySelector('#slide');
-  const heading = slide.querySelector('.slide-header h2');
-  const body = slide.querySelector('.slide-body');
-  const list = body.querySelector('.intro-list');
-  const slideBox = slide.getBoundingClientRect();
-  const headingBox = heading.getBoundingClientRect();
-  const bodyBox = body.getBoundingClientRect();
-  const firstBox = body.firstElementChild.getBoundingClientRect();
-  const lastBox = body.lastElementChild.getBoundingClientRect();
-  const slideStyle = getComputedStyle(slide);
-  const listStyle = getComputedStyle(list);
+function agendaLayout() {
+  const agenda = document.querySelector('ol.agenda');
+  const body = agenda.parentElement.getBoundingClientRect();
+  const list = agenda.getBoundingClientRect();
   return {
-    headingLeft: headingBox.left,
-    headingAtTopLeft: headingBox.left === slideBox.left + parseFloat(slideStyle.paddingLeft) &&
-      headingBox.top === slideBox.top + parseFloat(slideStyle.paddingTop),
-    headingSize: getComputedStyle(heading).fontSize,
-    bodyGap: bodyBox.top - headingBox.bottom,
-    bodyCentered: Math.abs((firstBox.top - bodyBox.top) - (bodyBox.bottom - lastBox.bottom)) <= 1,
-    bodyAlignment: getComputedStyle(body).textAlign,
-    rowGap: listStyle.rowGap,
-    rowHeights: [...list.children].map(item => item.getBoundingClientRect().height),
-    listFontSize: listStyle.fontSize
+    fillsBody: body.top === list.top && body.bottom === list.bottom,
+    rows: [...agenda.children].map(item => {
+      const { top, height } = item.getBoundingClientRect();
+      return { top, height };
+    })
   };
 }
 
-function boxedSlideElements(allowPlaylist) {
+function boxedSlideElements() {
   return [...document.querySelectorAll('#slide *')].filter(element => {
     const style = getComputedStyle(element);
     const hasFill = style.backgroundColor !== 'rgba(0, 0, 0, 0)' || style.backgroundImage !== 'none';
     const borders = [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth];
-    if (allowPlaylist && element.matches('.intro-playlist')) return false;
-    if (allowPlaylist && element.matches('.intro-playlist .intro-list > li + li')) {
-      return hasFill || borders.some((width, side) => width !== (side === 0 ? '1px' : '0px'));
+    if (element.matches('.agenda > li')) {
+      return hasFill || borders.some((width, side) => width !== (side === 2 ? '1px' : '0px'));
     }
+    const allowsFill = element.matches('.badge-pill') && style.backgroundImage === 'none';
     return element.matches('.feature-card') || borders.some(width => parseFloat(width) > 0) ||
-      hasFill;
+      (hasFill && !allowsFill);
   }).map(element => element.tagName + ' ' + element.className);
 }
 
@@ -296,31 +283,34 @@ async function main() {
       ['2', '7', '7', '4', '5'], '본 발표의 장별 시간');
 
     await expectNumber(1, total);
-    assert.deepEqual(await texts('#slide h1, #slide .slide-subtitle'), [
+    assert.deepEqual(await texts('#slide .badge-pill, #slide h1, .cover-line .lede'), [
+      '고급웹프로그래밍',
       '음악 플레이리스트 서비스',
-      '고급웹프로그래밍 기말 발표',
-      '60252069 박성호'
+      '플레이리스트 정렬 · 리뷰 · 취향 추천'
     ]);
-    assert.doesNotMatch(await slideText(), /\[(?:이름|학번)\]/);
+    const [coverDate] = await texts('.cover-details time');
+    assert.match(coverDate, /^\d{4}\. \d{2}\. \d{2}\.$/);
+    assert.deepEqual(await texts('.cover-details'), ['60252069 박성호 · ' + coverDate]);
+    assert.equal(coverDate, await run(`(() => {
+      const date = new Date();
+      const pad = value => String(value).padStart(2, '0');
+      return date.getFullYear() + '. ' + pad(date.getMonth() + 1) + '. ' + pad(date.getDate()) + '.';
+    })()`), '표지 날짜는 브라우저의 오늘 날짜입니다.');
     assert.equal(await run("getComputedStyle(document.querySelector('#slide h1')).fontSize"), '68px');
     assert(await run(`(() => {
-      const stage = document.querySelector('#stage').getBoundingClientRect();
-      const card = document.querySelector('.intro-playlist');
-      const box = card.getBoundingClientRect();
-      const heading = document.querySelector('.intro-cover-heading').getBoundingClientRect();
-      const style = getComputedStyle(card);
-      return box.left >= stage.left + stage.width / 2 && box.right <= stage.right &&
-        heading.right <= stage.left + stage.width / 2 &&
-        Math.abs(heading.top + heading.height / 2 - box.top - box.height / 2) <= 1 &&
-        style.borderRadius === '16px' && style.borderTopWidth === '1px';
-    })()`), '표지 카드와 제목의 위치 및 테두리');
-    assert.deepEqual(await texts('.intro-song'), ['LETTER', 'APARECIUM', 'On the street (feat. ASH ISLAND)', 'Think About You']);
-    assert.deepEqual(await texts('.intro-rating'), ['별점 없음', '5점', '4점', '5점']);
-    assert.deepEqual(await texts('.intro-handle'), Array(4).fill('▲▼'));
-    const listLayout = () => run('(' + introListLayout + ')()');
+      const layout = document.querySelector('#slide .slide-layout').getBoundingClientRect();
+      const header = document.querySelector('#slide .slide-header').getBoundingClientRect();
+      const line = document.querySelector('.cover-line').getBoundingClientRect();
+      const lede = document.querySelector('.cover-line .lede').getBoundingClientRect();
+      const details = document.querySelector('.cover-details').getBoundingClientRect();
+      return Math.abs((header.top - layout.top) - (layout.bottom - line.bottom)) <= 1 &&
+        lede.left === line.left && details.right === line.right && lede.right <= details.left &&
+        details.top < lede.bottom && lede.top < details.bottom;
+    })()`), '표지 묶음은 세로 가운데에 있고 부제와 발표자 정보는 한 줄입니다.');
+    assert.equal(await run("document.querySelector('#slide ol, #slide [aria-label=재생목록]')"), null);
     await key('ArrowRight', 'ArrowRight', 39);
     await expectNumber(2, total);
-    assert.deepEqual(await texts('#slide h2, .intro-topic-name, .intro-topic-labels span'), [
+    assert.deepEqual(await texts('#slide .badge-pill, #slide h2, .intro-topic-labels span'), [
       '주제', '음악 플레이리스트 정렬·리뷰 서비스', '배경', '해결'
     ]);
     assert.deepEqual(await texts('.intro-problem'), [
@@ -330,29 +320,27 @@ async function main() {
     ]);
     assert.deepEqual(await texts('.intro-solution'), ['기존 목록을 불러와 정리', '리뷰로 감상 기록', '비슷한 취향의 목록 추천']);
     assert.deepEqual(await texts('.intro-arrow'), Array(3).fill('→'));
-    const topicLayout = await listLayout();
+    assert.deepEqual(await texts('.intro-topic-number'), ['1', '2', '3']);
     await key('ArrowRight', 'ArrowRight', 39);
     await expectNumber(3, total);
-    assert.deepEqual(await texts('#slide h2'), ['고유 기능']);
-    assert.equal((await texts('#slide ol > li')).length, 5);
-    const featureNames = await texts('.intro-feature-name');
-    assert.deepEqual(await texts('.intro-description'), [
+    assert.deepEqual(await texts('#slide .badge-pill, #slide h2'), ['고유 기능', '다섯 가지 기능']);
+    const featureNames = await texts('ol.agenda > li > strong');
+    const descriptions = [
       '링크 하나로 공개 재생목록을 내 목록에 담기, 같은 곡은 재사용',
       '같은 목록에 같은 곡은 한 번만',
       '▲▼로 옮겨 저장, 제목·가수·별점 기준 정렬',
       '한 곡에 한 사람 한 리뷰, 평균 별점과 리뷰 수 표시',
       '별점이 비슷한 사용자의 공개 목록 추천'
-    ]);
-    assert(await run(`new Set([...document.querySelectorAll('.intro-description')]
-      .map(element => element.getBoundingClientRect().left)).size === 1`), '기능 설명 열의 시작 위치가 같습니다.');
-    const featureLayout = await listLayout();
+    ];
+    assert.deepEqual(await texts('ol.agenda > li'), featureNames.map((name, index) => name + ' · ' + descriptions[index]));
+    const featureLayout = await run('(' + agendaLayout + ')()');
     const featureText = await slideText();
     await key(' ', 'Space', 32);
     await expectNumber(4, total);
-    assert.deepEqual(await texts('#slide h2'), ['데모']);
-    assert.deepEqual(await texts('.intro-demo-condition'), ['A 계정으로 로그인한 상태에서 시작']);
-    assert.equal(allSlides[3].steps, 0, '데모에는 단계가 없어야 합니다.');
-    const demoNames = await texts('.intro-feature-name');
+    assert.deepEqual(await texts('#slide .badge-pill, #slide h2, #slide .slide-subtitle'),
+      ['데모', '시연 순서', 'A 계정으로 로그인한 상태에서 시작']);
+    assert(parts[0].slides.every(slide => slide.steps === 0), '소개에는 단계가 없어야 합니다.');
+    const demoNames = await texts('ol.agenda > li > strong');
     assert.deepEqual(demoNames, [
       'YouTube 재생목록 불러오기',
       '곡 담기와 중복 차단',
@@ -360,18 +348,12 @@ async function main() {
       '리뷰와 평균 별점',
       '비슷한 취향의 공개 목록 추천'
     ]);
+    assert.deepEqual(await texts('ol.agenda > li'), demoNames);
     assert.deepEqual(featureNames, demoNames, '고유 기능과 데모의 항목 이름과 순서');
-    const demoLayout = await listLayout();
-    for (const layout of [topicLayout, featureLayout, demoLayout]) {
-      assert(layout.headingAtTopLeft && layout.bodyCentered, '머리글은 왼쪽 위, 본문은 세로 가운데입니다.');
-      assert.equal(layout.headingLeft, demoLayout.headingLeft);
-      assert.equal(layout.headingSize, '42px');
-      assert.equal(layout.bodyGap, 24);
-      assert.equal(layout.bodyAlignment, 'left');
-      assert.equal(layout.rowGap, demoLayout.rowGap);
-      assert(layout.rowHeights.every(height => height === demoLayout.rowHeights[0]), '목록의 줄 높이가 같습니다.');
-      assert.equal(layout.listFontSize, '28px');
-    }
+    const demoLayout = await run('(' + agendaLayout + ')()');
+    assert.deepEqual(demoLayout, featureLayout, '고유 기능과 데모의 각 줄 위치와 높이가 같습니다.');
+    assert(demoLayout.fillsBody && demoLayout.rows.every(({ height }) =>
+      Math.abs(height - demoLayout.rows[0].height) < 1), '목록의 다섯 줄은 본문 높이를 똑같이 나눕니다.');
     await key('ArrowLeft', 'ArrowLeft', 37);
     await expectNumber(3, total);
     assert.equal(await slideText(), featureText);
@@ -444,15 +426,24 @@ async function main() {
         checkedSteps++;
       }
       if (index <= mainSlides.length) {
-        assert.deepEqual(await run('(' + boxedSlideElements + ')(' + (index === 1) + ')'), [], title + '의 카드, 테두리 및 배경 상자');
+        assert.deepEqual(await run('(' + boxedSlideElements + ')()'), [], title + '의 카드, 테두리 및 배경 상자');
       }
       if (index <= parts[0].slides.length) {
         assert(await run(`[...document.querySelectorAll('#slide *')].every(element =>
-          !element.matches('style') && ['68px', '42px', '28px', '20px', '16px'].includes(getComputedStyle(element).fontSize)
+          !element.matches('style') && ['68px', '42px', '28px', '25px', '20px', '16px', '13px'].includes(getComputedStyle(element).fontSize)
         )`), title + '의 공통 글자 크기');
-        assert(await run(`[...document.querySelectorAll('.intro-number')]
-          .every(element => getComputedStyle(element).fontVariantNumeric === 'tabular-nums')
-        `), title + '의 같은 폭 순번');
+      }
+      if (index === 3 || index === 4) {
+        assert(await run(`[...document.querySelectorAll('.agenda > li')].every(row => {
+          const style = getComputedStyle(row);
+          const color = variable => style.getPropertyValue(variable).trim();
+          const rgb = hex => 'rgb(' + hex.slice(1).match(/../g).map(value => parseInt(value, 16)).join(', ') + ')';
+          return style.listStyleType === 'decimal' && style.listStylePosition === 'inside' &&
+            style.fontSize === '25px' && style.paddingTop === '16px' && style.paddingBottom === '16px' &&
+            style.borderBottomColor === rgb(color('--hairline-strong')) &&
+            getComputedStyle(row, '::marker').color === rgb(color('--body')) &&
+            getComputedStyle(row.querySelector('strong')).color === rgb(color('--ink'));
+        })`), title + '의 목차 순번, 글자 크기, 색, 간격과 구분선');
       }
       if (captureDir) {
         const { data } = await page('Page.captureScreenshot', { format: 'png' });

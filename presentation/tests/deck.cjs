@@ -109,40 +109,41 @@ function slideLayoutProblems() {
 
 function introListLayout() {
   const slide = document.querySelector('#slide');
-  const heading = slide.querySelector('h1');
-  const list = slide.querySelector('ol');
+  const heading = slide.querySelector('.slide-header h2');
+  const body = slide.querySelector('.slide-body');
+  const list = body.querySelector('.intro-list');
   const slideBox = slide.getBoundingClientRect();
   const headingBox = heading.getBoundingClientRect();
-  const listBox = list.getBoundingClientRect();
+  const bodyBox = body.getBoundingClientRect();
+  const firstBox = body.firstElementChild.getBoundingClientRect();
+  const lastBox = body.lastElementChild.getBoundingClientRect();
   const slideStyle = getComputedStyle(slide);
-  const headingStyle = getComputedStyle(heading);
   const listStyle = getComputedStyle(list);
   return {
-    titleLeft: headingBox.left,
-    titleTop: headingBox.top,
-    titleAtTopLeft: Math.abs(headingBox.left - slideBox.left - parseFloat(slideStyle.paddingLeft)) <= 1 &&
-      Math.abs(headingBox.top - slideBox.top - parseFloat(slideStyle.paddingTop)) <= 1,
-    listBelowTitle: headingBox.left <= listBox.left && headingBox.bottom <= listBox.top,
-    alignments: [headingStyle.textAlign, listStyle.textAlign],
-    titleSize: headingStyle.fontSize,
-    listType: listStyle.listStyleType,
-    listFontSize: listStyle.fontSize,
-    listLineHeight: listStyle.lineHeight,
-    listRowGap: listStyle.rowGap,
-    listIndent: listStyle.paddingInlineStart,
-    itemFontsMatch: [...list.children].every(item => {
-      const itemStyle = getComputedStyle(item);
-      return itemStyle.fontSize === listStyle.fontSize && itemStyle.lineHeight === listStyle.lineHeight;
-    })
+    headingLeft: headingBox.left,
+    headingAtTopLeft: headingBox.left === slideBox.left + parseFloat(slideStyle.paddingLeft) &&
+      headingBox.top === slideBox.top + parseFloat(slideStyle.paddingTop),
+    headingSize: getComputedStyle(heading).fontSize,
+    bodyGap: bodyBox.top - headingBox.bottom,
+    bodyCentered: Math.abs((firstBox.top - bodyBox.top) - (bodyBox.bottom - lastBox.bottom)) <= 1,
+    bodyAlignment: getComputedStyle(body).textAlign,
+    rowGap: listStyle.rowGap,
+    rowHeights: [...list.children].map(item => item.getBoundingClientRect().height),
+    listFontSize: listStyle.fontSize
   };
 }
 
-function boxedSlideElements() {
+function boxedSlideElements(allowPlaylist) {
   return [...document.querySelectorAll('#slide *')].filter(element => {
     const style = getComputedStyle(element);
+    const hasFill = style.backgroundColor !== 'rgba(0, 0, 0, 0)' || style.backgroundImage !== 'none';
     const borders = [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth];
+    if (allowPlaylist && element.matches('.intro-playlist')) return false;
+    if (allowPlaylist && element.matches('.intro-playlist .intro-list > li + li')) {
+      return hasFill || borders.some((width, side) => width !== (side === 0 ? '1px' : '0px'));
+    }
     return element.matches('.feature-card') || borders.some(width => parseFloat(width) > 0) ||
-      style.backgroundColor !== 'rgba(0, 0, 0, 0)' || style.backgroundImage !== 'none';
+      hasFill;
   }).map(element => element.tagName + ' ' + element.className);
 }
 
@@ -301,41 +302,57 @@ async function main() {
       '60252069 박성호'
     ]);
     assert.doesNotMatch(await slideText(), /\[(?:이름|학번)\]/);
-    const coverTitleSize = await run("getComputedStyle(document.querySelector('#slide h1')).fontSize");
+    assert.equal(await run("getComputedStyle(document.querySelector('#slide h1')).fontSize"), '68px');
+    assert(await run(`(() => {
+      const stage = document.querySelector('#stage').getBoundingClientRect();
+      const card = document.querySelector('.intro-playlist');
+      const box = card.getBoundingClientRect();
+      const heading = document.querySelector('.intro-cover-heading').getBoundingClientRect();
+      const style = getComputedStyle(card);
+      return box.left >= stage.left + stage.width / 2 && box.right <= stage.right &&
+        heading.right <= stage.left + stage.width / 2 &&
+        Math.abs(heading.top + heading.height / 2 - box.top - box.height / 2) <= 1 &&
+        style.borderRadius === '16px' && style.borderTopWidth === '1px';
+    })()`), '표지 카드와 제목의 위치 및 테두리');
+    assert.deepEqual(await texts('.intro-song'), ['LETTER', 'APARECIUM', 'On the street (feat. ASH ISLAND)', 'Think About You']);
+    assert.deepEqual(await texts('.intro-rating'), ['별점 없음', '5점', '4점', '5점']);
+    assert.deepEqual(await texts('.intro-handle'), Array(4).fill('▲▼'));
     const listLayout = () => run('(' + introListLayout + ')()');
     await key('ArrowRight', 'ArrowRight', 39);
     await expectNumber(2, total);
-    assert.deepEqual(await texts('#slide h1, #slide .topic-name, #slide h2, #slide ol > li, #slide .topic-solution'), [
-      '주제',
-      '음악 플레이리스트 정렬·리뷰 서비스',
-      '배경',
+    assert.deepEqual(await texts('#slide h2, .intro-topic-name, .intro-topic-labels span'), [
+      '주제', '음악 플레이리스트 정렬·리뷰 서비스', '배경', '해결'
+    ]);
+    assert.deepEqual(await texts('.intro-problem'), [
       'YouTube Music은 플레이리스트 정렬·편집 기능이 부족하다',
       '곡마다 내 감상을 남겨 두기 어렵다',
-      '취향이 비슷한 사람의 목록을 찾기 어렵다',
-      '→ 기존 목록을 불러와 정리하고, 리뷰로 기록하고, 비슷한 취향의 목록을 추천받는다'
+      '취향이 비슷한 사람의 목록을 찾기 어렵다'
     ]);
+    assert.deepEqual(await texts('.intro-solution'), ['기존 목록을 불러와 정리', '리뷰로 감상 기록', '비슷한 취향의 목록 추천']);
+    assert.deepEqual(await texts('.intro-arrow'), Array(3).fill('→'));
     const topicLayout = await listLayout();
     await key('ArrowRight', 'ArrowRight', 39);
     await expectNumber(3, total);
-    assert.deepEqual(await texts('#slide h1'), ['고유 기능']);
+    assert.deepEqual(await texts('#slide h2'), ['고유 기능']);
     assert.equal((await texts('#slide ol > li')).length, 5);
-    const featureNames = await texts('#slide ol > li > .feature-name');
-    assert.deepEqual(await texts('#slide ol > li > .feature-description'), [
+    const featureNames = await texts('.intro-feature-name');
+    assert.deepEqual(await texts('.intro-description'), [
       '링크 하나로 공개 재생목록을 내 목록에 담기, 같은 곡은 재사용',
       '같은 목록에 같은 곡은 한 번만',
       '▲▼로 옮겨 저장, 제목·가수·별점 기준 정렬',
       '한 곡에 한 사람 한 리뷰, 평균 별점과 리뷰 수 표시',
       '별점이 비슷한 사용자의 공개 목록 추천'
     ]);
-    assert(await run(`[...document.querySelectorAll('#slide ol > li > .feature-description')]
-      .every(element => parseFloat(getComputedStyle(element).fontSize) >= 16)`), '기능 설명은 16px 이상입니다.');
+    assert(await run(`new Set([...document.querySelectorAll('.intro-description')]
+      .map(element => element.getBoundingClientRect().left)).size === 1`), '기능 설명 열의 시작 위치가 같습니다.');
     const featureLayout = await listLayout();
     const featureText = await slideText();
     await key(' ', 'Space', 32);
     await expectNumber(4, total);
-    assert.deepEqual(await texts('#slide h1'), ['데모']);
+    assert.deepEqual(await texts('#slide h2'), ['데모']);
+    assert.deepEqual(await texts('.intro-demo-condition'), ['A 계정으로 로그인한 상태에서 시작']);
     assert.equal(allSlides[3].steps, 0, '데모에는 단계가 없어야 합니다.');
-    const demoNames = await texts('#slide ol > li');
+    const demoNames = await texts('.intro-feature-name');
     assert.deepEqual(demoNames, [
       'YouTube 재생목록 불러오기',
       '곡 담기와 중복 차단',
@@ -344,14 +361,17 @@ async function main() {
       '비슷한 취향의 공개 목록 추천'
     ]);
     assert.deepEqual(featureNames, demoNames, '고유 기능과 데모의 항목 이름과 순서');
-    const demo = await listLayout();
-    assert(demo.titleAtTopLeft && demo.listBelowTitle, '제목은 왼쪽 위에, 목록은 제목 아래에 있어야 합니다.');
-    assert(demo.alignments.every(alignment => ['start', 'left'].includes(alignment)), '제목과 목록은 왼쪽 정렬입니다.');
-    assert.equal(demo.titleSize, coverTitleSize);
-    assert.equal(demo.listType, 'decimal');
-    assert(demo.itemFontsMatch && parseFloat(demo.listFontSize) >= 20, '목록 항목은 같은 크기와 줄 높이를 쓰고 20px 이상입니다.');
-    assert.deepEqual(topicLayout, demo, '주제와 데모의 제목 위치와 목록 형태');
-    assert.deepEqual(featureLayout, demo, '고유 기능과 데모의 제목 위치와 목록 형태');
+    const demoLayout = await listLayout();
+    for (const layout of [topicLayout, featureLayout, demoLayout]) {
+      assert(layout.headingAtTopLeft && layout.bodyCentered, '머리글은 왼쪽 위, 본문은 세로 가운데입니다.');
+      assert.equal(layout.headingLeft, demoLayout.headingLeft);
+      assert.equal(layout.headingSize, '42px');
+      assert.equal(layout.bodyGap, 24);
+      assert.equal(layout.bodyAlignment, 'left');
+      assert.equal(layout.rowGap, demoLayout.rowGap);
+      assert(layout.rowHeights.every(height => height === demoLayout.rowHeights[0]), '목록의 줄 높이가 같습니다.');
+      assert.equal(layout.listFontSize, '28px');
+    }
     await key('ArrowLeft', 'ArrowLeft', 37);
     await expectNumber(3, total);
     assert.equal(await slideText(), featureText);
@@ -415,6 +435,7 @@ async function main() {
     for (const [position, { title, steps }] of allSlides.entries()) {
       const index = position + 1;
       await jump(index);
+      assert.equal(await run("getComputedStyle(document.querySelector('#stage')).backgroundImage"), 'none', title + '의 무대 배경');
       for (let step = 0; step <= steps; step++) {
         if (step > 0) await key('ArrowRight', 'ArrowRight', 39);
         await expectNumber(index, total);
@@ -423,7 +444,15 @@ async function main() {
         checkedSteps++;
       }
       if (index <= mainSlides.length) {
-        assert.deepEqual(await run('(' + boxedSlideElements + ')()'), [], title + '의 카드, 테두리 및 배경 상자');
+        assert.deepEqual(await run('(' + boxedSlideElements + ')(' + (index === 1) + ')'), [], title + '의 카드, 테두리 및 배경 상자');
+      }
+      if (index <= parts[0].slides.length) {
+        assert(await run(`[...document.querySelectorAll('#slide *')].every(element =>
+          !element.matches('style') && ['68px', '42px', '28px', '20px', '16px'].includes(getComputedStyle(element).fontSize)
+        )`), title + '의 공통 글자 크기');
+        assert(await run(`[...document.querySelectorAll('.intro-number')]
+          .every(element => getComputedStyle(element).fontVariantNumeric === 'tabular-nums')
+        `), title + '의 같은 폭 순번');
       }
       if (captureDir) {
         const { data } = await page('Page.captureScreenshot', { format: 'png' });

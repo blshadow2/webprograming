@@ -9,7 +9,8 @@ const expectedParts = [
   ['intro', 0, '소개', 3, 20 / 60],
   ['closing', 10, '마무리', 1, 10 / 60],
   ['architecture', 20, '부록: 구조와 기본 기능', 5, 0],
-  ['features', 30, '부록: 고유 기능', 6, 0]
+  ['features', 30, '부록: 고유 기능', 6, 0],
+  ['recent', 40, '부록: 최근 기능', 2, 0]
 ];
 
 function observeSections() {
@@ -187,6 +188,8 @@ async function main() {
     };
     const slideNumber = () => run("document.querySelector('#number').textContent");
     const slideText = () => run("document.querySelector('#slide').textContent.trim()");
+    const texts = selector => run(`[...document.querySelectorAll(${JSON.stringify(selector)})]
+      .map(element => element.textContent.trim())`);
     const expectNumber = async (index, total) => {
       assert.equal(await slideNumber(), index + ' / ' + total);
     };
@@ -250,15 +253,40 @@ async function main() {
       ['6', '8', '6', '10'], '본 발표의 장별 시간');
 
     await expectNumber(1, total);
+    assert.deepEqual(await texts('#slide h1, #slide .slide-subtitle'), [
+      '음악 플레이리스트 서비스',
+      '곡을 모아 듣고, 비슷한 취향의 공개 목록을 찾아봅니다.'
+    ]);
     await key('ArrowRight', 'ArrowRight', 39);
     await expectNumber(2, total);
+    assert.deepEqual(await texts('.feature-list p'), [
+      '수록 순서 저장·자동 정렬',
+      '같은 곡 중복 담기 차단',
+      '곡별 1인 1리뷰·평균 별점',
+      '비슷한 취향의 공개 목록 추천',
+      'YouTube 재생목록 불러오기'
+    ]);
     const featureText = await slideText();
     await key(' ', 'Space', 32);
     await expectNumber(3, total);
-    assert.deepEqual(await run("[...document.querySelectorAll('.anim-node-label')].map(label => label.textContent)"),
-      ['브라우저 · fetch', 'Express 라우터', '컨트롤러·서비스', 'Prisma', 'PostgreSQL']);
-    assert.equal(await run("document.querySelectorAll('.anim-edge').length"), 4);
-    assert.match(allSlides[2].notes, /시연을 시작/);
+    assert.deepEqual(await texts('#slide .slide-subtitle'), [
+      'Express가 요청을 받고, 불러올 때는 Python으로 YouTube 목록을 읽습니다.'
+    ]);
+    assert.deepEqual(await texts('.anim-node-label'), [
+      '브라우저 · fetch', 'Express · 컨트롤러·서비스', 'Prisma · PostgreSQL', 'Python · YouTube 목록 조회'
+    ]);
+    assert.deepEqual(await run(`(() => {
+      const nodes = [...document.querySelectorAll('.request-flow .anim-node')];
+      function nodeAt(x, y) {
+        return nodes.find(node => {
+          const box = node.querySelector('rect').getBBox();
+          return x >= box.x - 0.1 && x <= box.x + box.width + 0.1 &&
+            y >= box.y - 0.1 && y <= box.y + box.height + 0.1;
+        })?.getAttribute('data-node');
+      }
+      return [...document.querySelectorAll('.request-flow .anim-edge')].map(edge =>
+        [nodeAt(edge.x1.baseVal.value, edge.y1.baseVal.value), nodeAt(edge.x2.baseVal.value, edge.y2.baseVal.value)]);
+    })()`), [['browser', 'express'], ['express', 'database'], ['express', 'python']]);
     await key('ArrowLeft', 'ArrowLeft', 37);
     await expectNumber(2, total);
     assert.equal(await slideText(), featureText);
@@ -281,6 +309,19 @@ async function main() {
     assert.match(await run("document.querySelector('#timer').textContent"), /^전체 \d+:\d\d · 소개 \d+:\d\d \/ 00:20$/);
     await jump(4);
     assert.match(await run("document.querySelector('#timer').textContent"), /^전체 \d+:\d\d · 마무리 \d+:\d\d \/ 00:10$/);
+    assert.deepEqual(await texts('.closing-statements p'), [
+      '불러온 목록은 내 비공개 목록에 저장됩니다.',
+      '추천받은 공개 목록은 화면 순서대로 이어서 재생됩니다.'
+    ]);
+    await jump(16);
+    assert.deepEqual(await texts('#slide .slide-subtitle'), ['재생목록 링크 → POST /api/playlists/import']);
+    assert.deepEqual(await texts('.import-flow h3'), ['링크 검증', 'Python 조회', '같은 곡 판단', '200곡 묶음 저장']);
+    assert.deepEqual(await texts('.response-grid :is(.status-ok, .status-error)'), ['201', '400', '502', '503']);
+    await jump(17);
+    assert.deepEqual(await texts('.matching-order tbody tr > :nth-child(2)'), [
+      '영상 ID videoId', '제목·가수 키 songKey.ts', '같은 재생목록의 앞 곡', '일치하는 곡 없음'
+    ]);
+    assert.deepEqual(await texts('.matching-examples code'), ['(Inst.)', '(Cover)']);
     await key('End', 'End', 35);
     await expectNumber(total, total);
     await key('Home', 'Home', 36);

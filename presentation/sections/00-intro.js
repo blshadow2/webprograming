@@ -1,20 +1,20 @@
 (() => {
   const serviceName = '음악 플레이리스트 서비스';
   const features = [
-    ['YouTube 재생목록 불러오기', '링크 하나로 공개 재생목록을 내 목록에 담기, 같은 곡은 재사용'],
     ['곡 담기와 중복 차단', '같은 목록에 같은 곡은 한 번만'],
     ['순서 저장·자동 정렬', '▲▼로 옮겨 저장, 제목·가수·별점 기준 정렬'],
     ['리뷰와 평균 별점', '한 곡에 한 사람 한 리뷰, 평균 별점과 리뷰 수 표시'],
     ['비슷한 취향의 공개 목록 추천', '별점이 비슷한 사용자의 공개 목록 추천']
   ];
+  const demoItems = [['곡 등록과 플레이리스트 생성'], ...features];
 
   const topicPairs = [
-    ['YouTube Music은 플레이리스트 정렬·편집 기능이 부족하다', '기존 목록을 불러와 정리'],
+    ['YouTube Music은 플레이리스트 정렬·편집 기능이 부족하다', '순서 편집과 자동 정렬로 정리'],
     ['곡마다 내 감상을 남겨 두기 어렵다', '리뷰로 감상 기록'],
     ['취향이 비슷한 사람의 목록을 찾기 어렵다', '비슷한 취향의 목록 추천']
   ];
 
-  const agendaSlide = (badge, heading, { showDescriptions = false, subtitle = '' } = {}) => `
+  const agendaSlide = (badge, heading, items, { showDescriptions = false, subtitle = '' } = {}) => `
     <div class="slide-layout agenda-layout">
       <header class="slide-header">
         <span class="badge-pill">${badge}</span>
@@ -22,8 +22,8 @@
         ${subtitle ? `<p class="slide-subtitle">${subtitle}</p>` : ''}
       </header>
       <div class="slide-body">
-        <ol class="agenda">
-          ${features.map(([name, description]) => `
+        <ol class="agenda" style="grid-template-rows: repeat(${items.length}, 1fr)">
+          ${items.map(([name, description]) => `
             <li><strong>${name}</strong>${showDescriptions ? ` · ${description}` : ''}</li>
           `).join('')}
         </ol>
@@ -79,16 +79,16 @@
               </div>
             </div>
           </div>`,
-        notes: '약 7초. 유튜브 뮤직은 플레이리스트 정렬과 편집 기능이 부족합니다. 그래서 목록을 불러와 정리하고, 리뷰로 기록하고, 비슷한 취향의 목록을 추천받는 서비스를 만들었습니다.'
+        notes: '약 7초. 유튜브 뮤직은 플레이리스트 정렬과 편집 기능이 부족합니다. 그래서 목록의 순서를 편집하고 자동으로 정렬하고, 리뷰로 기록하고, 비슷한 취향의 목록을 추천받는 서비스를 만들었습니다.'
       },
       {
         title: '고유 기능',
-        html: agendaSlide('고유 기능', '다섯 가지 기능', { showDescriptions: true }),
-        notes: '약 7초. 고유 기능은 불러오기, 중복 차단, 순서 저장과 정렬, 리뷰와 평균 별점, 취향 추천의 다섯 가지이고, 이 순서로 시연합니다.'
+        html: agendaSlide('고유 기능', '네 가지 기능', features, { showDescriptions: true }),
+        notes: '약 7초. 고유 기능은 중복 차단, 순서 저장과 정렬, 리뷰와 평균 별점, 취향 추천의 네 가지이고, 등록에 이어 이 순서로 시연합니다.'
       },
       {
         title: '데모',
-        html: agendaSlide('데모', '시연 순서', { subtitle: 'A 계정으로 로그인한 상태에서 시작' }),
+        html: agendaSlide('데모', '시연 순서', demoItems, { subtitle: 'A 계정으로 로그인한 상태에서 시작' }),
         notes: '약 4초. A로 로그인한 상태에서 시작하겠습니다.\n(브라우저로 전환해 시연을 시작합니다.)'
       }
     ]
